@@ -397,7 +397,7 @@ func (c *conversation) confirm(slot int, peak float64) {
 	case c.phase != phaseIdle || c.watch != nil || c.pending != nil || c.draining || c.grace != nil:
 		slog.Debug("wake candidate not asked about, busy", "slot", slot+1, "phase", c.phase)
 		return
-	case !c.ha.Ready() || !haAnswers(slot) || c.micBusy():
+	case !c.ha.Ready() || !haAnswers(slot) || c.loomSlot(slot) || c.micBusy():
 		return
 	case c.now().Before(c.retryAt):
 		slog.Debug("wake candidate not asked about, home assistant unavailable", "slot", slot+1)
@@ -493,7 +493,7 @@ func (c *conversation) consider() {
 
 // mayStream is whether the microphones may go to Home Assistant now, all the time the device is idle.
 func (c *conversation) mayStream() bool {
-	return config.Get().Wake.OnHA.Stream && haAnswers(0) && !c.micBusy()
+	return config.Get().Wake.OnHA.Stream && haAnswers(0) && !c.loomSlot(0) && !c.micBusy()
 }
 
 // haAnswers is whether a slot's wake word is answered by Home Assistant's pipeline: not when the direct

@@ -551,6 +551,27 @@ func (c *conversation) Run(ctx context.Context) {
 // here, which is what makes the whole thing idempotent. A run at Home Assistant's wake word stage
 // takes its own events first, and whether one should be open is considered after every event.
 func (c *conversation) handle(e event) {
+	if _, loom := c.be.(*loomBackend); loom && c.phase != phaseIdle {
+		if e.kind == evWatch && c.micBusy() {
+			c.turnEvent(event{kind: evCancel})
+			c.consider()
+			return
+		}
+		if e.kind == evRunEnd && e.code == loomEnd {
+			if e.text == c.turn.ID() {
+				c.idle("loom disconnected", activity.Canceled)
+			}
+			c.consider()
+			return
+		}
+		// Ignore pipeline events belonging to other, older turn-oriented backends.
+		if e.kind != evWatch && e.kind != evCancel && e.kind != evStart && e.kind != evTimeout && e.kind != evEffect && e.kind != evLookHere {
+			return
+		}
+	} else if e.code == loomEnd {
+		return
+	}
+
 	if !c.watchEvent(e) {
 		c.turnEvent(e)
 	}
@@ -1116,7 +1137,11 @@ func (c *conversation) start(n nextTurn) (started bool) {
 		c.claim.Play(effect, c.ring.Base())
 	}
 
-	c.arm(c.listenFor(n))
+	if _, loom := c.be.(*loomBackend); loom {
+		c.arm(time.Hour)
+	} else {
+		c.arm(c.listenFor(n))
+	}
 	// A wake word's turn opens a moment after the word was heard (the mute check, the ducking, the
 	// sound queued): the history covers that too.
 	var heard time.Duration
@@ -1623,6 +1648,13 @@ func (c *conversation) startAudio(slot int, followUp, continued bool, history ti
 	safe.Go("turn audio", func() {
 		defer streams.Done()
 		defer listened()
+		if loom, ok := be.(*loomBackend); ok {
+			if err := loom.run(ctx, c.source, c.sound); err != nil && ctx.Err() == nil {
+				slog.Warn("loom duplex ended", "err", err)
+			}
+			c.postSure(event{kind: evRunEnd, code: loomEnd, text: id})
+			return
+		}
 		c.stream(ctx, be, slot, followUp, continued, id, history)
 	})
 }
