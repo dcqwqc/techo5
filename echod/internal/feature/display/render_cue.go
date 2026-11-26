@@ -9,6 +9,7 @@ import (
 	"math"
 
 	"github.com/HuskerMinion/techo5/echod/internal/feature/phone"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/voice"
 )
 
 // The Show's cue (turn_cue.go): a band of the accent color along the top of the screen, with a
@@ -49,6 +50,13 @@ func cueOver(s scene) (light, words bool) {
 
 // turnCue draws a cue turn over whatever the frame turned out to be.
 func (r *renderer) turnCue(s scene) {
+	if phase := voice.LoomCue(); phase != 0 {
+		light, _ := cueOver(s)
+		if light && !s.muted {
+			r.loomBottomCue(s, phase)
+		}
+		return
+	}
 	rainbow := rainbowHere(s)
 	if rainbow {
 		r.rainbowTurn(s)
@@ -191,4 +199,27 @@ func (r *renderer) captions(s scene, text string, ink color.RGBA) {
 			y += lineH
 		}
 	})
+}
+
+// loomBottomCue leaves the existing page and touch targets intact. A thin violet
+// edge light mirrors the original Show interaction without the microphone tab.
+func (r *renderer) loomBottomCue(s scene, phase int32) {
+	h := max(3, r.s(7))
+	band := image.Rect(0, r.h-h, r.w, r.h)
+	violet := color.RGBA{115, 54, 211, 255}
+	bright := color.RGBA{206, 153, 255, 255}
+	t := float64(s.now.UnixMilli()%100000) / 1000
+	for x := 0; x < r.w; x++ {
+		f := float64(x) / float64(max(1, r.w-1))
+		k := 0.35
+		switch phase {
+		case 1:
+			k = 0.15 + 0.65*math.Pow((1+math.Sin(2*math.Pi*(f-t*0.8)))/2, 4)
+		case 2:
+			k = 0.5 + 0.15*math.Sin(t*2*math.Pi/2)
+		case 3:
+			k = 0.55 + 0.45*math.Pow((1+math.Sin(2*math.Pi*(f-t*1.3)))/2, 2)
+		}
+		draw.Draw(r.dst, image.Rect(x, band.Min.Y, x+1, band.Max.Y), image.NewUniform(mix(violet, bright, k)), image.Point{}, draw.Src)
+	}
 }

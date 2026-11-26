@@ -326,3 +326,30 @@ func TestCaptionsTap(t *testing.T) {
 		t.Error("a tap on the captions did not put them away")
 	}
 }
+
+func TestLoomBottomCuePreservesPage(t *testing.T) {
+	now := time.Date(2026, 11, 26, 22, 0, 0, 0, time.Local)
+	scene := scene{now: now, phase: "idle"}
+	for _, phase := range []int32{1, 2, 3} {
+		img := image.NewRGBA(image.Rect(0, 0, showWide, showHigh))
+		r := newRenderer(img)
+		r.draw(scene)
+		original := append([]byte(nil), img.Pix...)
+		r.loomBottomCue(scene, phase)
+		h := max(3, r.s(7))
+		for y := 0; y < showHigh-h; y++ {
+			for x := 0; x < showWide; x++ {
+				i := img.PixOffset(x, y)
+				if img.Pix[i] != original[i] || img.Pix[i+1] != original[i+1] || img.Pix[i+2] != original[i+2] {
+					t.Fatalf("cue modifies page at %d,%d", x, y)
+				}
+			}
+		}
+		for _, x := range []int{0, showWide / 2, showWide - 1} {
+			c := img.RGBAAt(x, showHigh-1)
+			if c.B <= c.R || c.R <= c.G || c.A != 255 {
+				t.Fatalf("not violet: %v", c)
+			}
+		}
+	}
+}

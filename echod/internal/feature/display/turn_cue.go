@@ -3,6 +3,7 @@
 package display
 
 import (
+	"github.com/HuskerMinion/techo5/echod/internal/feature/voice"
 	"image"
 	"time"
 
@@ -33,18 +34,24 @@ const cueFrame = 100 * time.Millisecond
 // (render_rainbow.go) except at night, when it is Cue and captions. Where the device does not offer it,
 // a saved Rainbow reads as Classic (turnStyleIndex).
 func cueOn() bool {
+	if voice.LoomCue() != 0 {
+		return true
+	}
 	v := turnStyles[turnStyleIndex()].value
 	return v == "cue" || v == "captions" || v == "rainbow"
 }
 
 // captionsOn is whether the cue carries the words.
 func captionsOn() bool {
+	if voice.LoomCue() != 0 {
+		return false
+	}
 	v := turnStyles[turnStyleIndex()].value
 	return v == "captions" || v == "rainbow"
 }
 
 // rainbowOn is whether turns are drawn as Rainbow.
-func rainbowOn() bool { return turnStyles[turnStyleIndex()].value == "rainbow" }
+func rainbowOn() bool { return voice.LoomCue() == 0 && turnStyles[turnStyleIndex()].value == "rainbow" }
 
 // pageIdle is whether the page is up for a turn in the phase given: idle, or any phase under a cue,
 // which leaves the page up. What the touch side asks before handing a finger to a page, so it is

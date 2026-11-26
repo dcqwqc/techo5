@@ -5,9 +5,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/feature/media"
@@ -19,6 +21,28 @@ import (
 const loomEnabledPath = "/data/techo5-linux/loom-voice.enabled"
 const loomAddress = "127.0.0.1:38773"
 const loomEnd = "loom-duplex-end"
+
+// LoomCue is the actual duplex transport state, not the turn-oriented HA phase.
+// 0 idle, 1 connecting, 2 ready, 3 playing a reply.
+var loomCue atomic.Int32
+var loomReplyAt atomic.Int64
+
+func LoomCue() int32 {
+	phase := loomCue.Load()
+	if phase == 2 && time.Now().UnixNano()-loomReplyAt.Load() < int64(400*time.Millisecond) {
+		return 3
+	}
+	return phase
+}
+
+func loomAudible(pcm []int16) bool {
+	var energy int64
+	for _, sample := range pcm {
+		x := int64(sample)
+		energy += x * x
+	}
+	return len(pcm) > 0 && energy/int64(len(pcm)) > 140*140
+}
 
 // Only explicitly enabled, local wake slots select Loom. Other assistants retain their backend.
 func loomPhrase(phrase string) bool {
@@ -108,6 +132,10 @@ func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speake
 		return errors.New("microphone unavailable")
 	}
 
+	if ctx.Err() != nil || !loomCue.CompareAndSwap(1, 2) {
+		return context.Canceled
+	}
+	slog.Info("loom duplex ready")
 	// No pre-wake audio, no raw ALSA capture and no recording before the handshake.
 	frames, unlisten := source.Listen("loom-duplex")
 	defer unlisten()
@@ -153,6 +181,9 @@ func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speake
 			}
 			for i := range pcm {
 				pcm[i] = int16(binary.LittleEndian.Uint16(raw[i*2:]))
+			}
+			if loomAudible(pcm) {
+				loomReplyAt.Store(time.Now().UnixNano())
 			}
 			// Bound queued delay rather than replaying a stale response after a stall.
 			if p.Queued() > 9600 {

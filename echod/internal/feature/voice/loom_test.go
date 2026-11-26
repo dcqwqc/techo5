@@ -32,3 +32,22 @@ func TestLoomHandshake(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLoomAudioCue(t *testing.T) {
+	if loomAudible(make([]int16, 320)) {
+		t.Fatal("silence is not a reply")
+	}
+	if !loomAudible([]int16{1000, -1000, 1000, -1000}) {
+		t.Fatal("speech energy missed")
+	}
+	loomCue.Store(1)
+	defer loomCue.Store(0)
+	if LoomCue() != 1 {
+		t.Fatal("connecting cue missing")
+	}
+	loomCue.Store(2)
+	loomReplyAt.Store(0)
+	if LoomCue() != 2 {
+		t.Fatal("ready cue missing")
+	}
+}

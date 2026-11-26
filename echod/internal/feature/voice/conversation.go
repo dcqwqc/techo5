@@ -1129,6 +1129,10 @@ func (c *conversation) start(n nextTurn) (started bool) {
 	}
 
 	c.shown = State{}
+	if _, loom := c.be.(*loomBackend); loom {
+		loomReplyAt.Store(0)
+		loomCue.Store(1)
+	}
 	c.enter(phaseListening)
 	c.turn.Listening()
 	c.reply = reply{}
@@ -1349,6 +1353,7 @@ func (c *conversation) idle(why string, how activity.Ending) {
 	c.turn.Ends(how)
 	c.turn = nil
 
+	loomCue.Store(0)
 	c.enter(phaseIdle)
 	c.claim.Clear()
 	c.player.Sounding(false)
