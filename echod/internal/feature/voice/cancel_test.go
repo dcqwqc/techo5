@@ -31,3 +31,23 @@ func TestCancelRequestEndsARunningRequest(t *testing.T) {
 	default:
 	}
 }
+
+func TestLoomStopWhileListening(t *testing.T) {
+	c := thinkingTurn(t)
+	v := &Voice{turn: c}
+	loomCue.Store(2)
+	defer loomCue.Store(0)
+	v.Interrupt()
+	select {
+	case e := <-c.events:
+		if e.kind != evCancel {
+			t.Fatalf("expected cancel, got %v", e.kind)
+		}
+		c.handle(e)
+	case <-time.After(time.Second):
+		t.Fatal("Stop must cancel silent Loom")
+	}
+	if c.Busy() {
+		t.Fatal("Loom still busy")
+	}
+}
