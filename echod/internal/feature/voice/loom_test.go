@@ -51,3 +51,18 @@ func TestLoomAudioCue(t *testing.T) {
 		t.Fatal("ready cue missing")
 	}
 }
+
+func TestLoomStartupQueueBounded(t *testing.T) {
+	q := make(chan []int16, 3)
+	for i := int16(1); i <= 5; i++ {
+		loomEnqueue(q, []int16{i})
+	}
+	if len(q) != 3 {
+		t.Fatal("wrong queue length")
+	}
+	for i := int16(3); i <= 5; i++ {
+		if v := <-q; v[0] != i {
+			t.Fatalf("got %d want %d", v[0], i)
+		}
+	}
+}

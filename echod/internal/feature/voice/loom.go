@@ -114,9 +114,55 @@ func loomMicrophoneAllowed() bool {
 	return err == nil && !muted
 }
 
+// Only post-wake frames enter this bounded in-memory queue. On a slow
+// connection, discard the oldest frame rather than blocking the mic source.
+const loomStartupFrames = 250 // five seconds at 20 ms
+
+func loomEnqueue(queue chan []int16, frame []int16) {
+	select {
+	case queue <- frame:
+		return
+	default:
+	}
+	select {
+	case <-queue:
+	default:
+	}
+	select {
+	case queue <- frame:
+	default:
+	}
+}
+
 func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speaker.Driver) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	if !loomMicrophoneAllowed() {
+		return errors.New("microphone unavailable")
+	}
+	// The local wake has already authorized this turn. Retain its first
+	// words in RAM while the browser connects, but never transmit before
+	// successful readiness or retain anything from before the wake.
+	frames, unlisten := source.Listen("loom-duplex")
+	defer unlisten()
+	queue := make(chan []int16, loomStartupFrames)
+	collected := make(chan struct{})
+	go func() {
+		defer close(collected)
+		defer cancel()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case frame, ok := <-frames:
+				if !ok || !loomMicrophoneAllowed() {
+					return
+				}
+				loomEnqueue(queue, frame)
+			}
+		}
+	}()
+	defer func() { cancel(); <-collected }()
 	dialer := net.Dialer{Timeout: 5 * time.Second}
 	conn, err := dialer.DialContext(ctx, "tcp", loomAddress)
 	if err != nil {
@@ -135,10 +181,7 @@ func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speake
 	if ctx.Err() != nil || !loomCue.CompareAndSwap(1, 2) {
 		return context.Canceled
 	}
-	slog.Info("loom duplex ready")
-	// No pre-wake audio, no raw ALSA capture and no recording before the handshake.
-	frames, unlisten := source.Listen("loom-duplex")
-	defer unlisten()
+	slog.Info("loom duplex ready", "startup_frames", len(queue))
 	uplinkDone := make(chan struct{})
 	go func() {
 		defer close(uplinkDone)
@@ -147,8 +190,8 @@ func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speake
 			select {
 			case <-ctx.Done():
 				return
-			case frame, ok := <-frames:
-				if !ok || !loomMicrophoneAllowed() {
+			case frame := <-queue:
+				if ctx.Err() != nil || !loomMicrophoneAllowed() {
 					return
 				}
 				data := make([]byte, len(frame)*2)
