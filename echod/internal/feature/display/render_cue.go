@@ -204,22 +204,35 @@ func (r *renderer) captions(s scene, text string, ink color.RGBA) {
 // loomBottomCue leaves the existing page and touch targets intact. A thin violet
 // edge light mirrors the original Show interaction without the microphone tab.
 func (r *renderer) loomBottomCue(s scene, phase int32) {
-	h := max(3, r.s(7))
+	h := max(3, r.s(9))
 	band := image.Rect(0, r.h-h, r.w, r.h)
-	violet := color.RGBA{115, 54, 211, 255}
-	bright := color.RGBA{206, 153, 255, 255}
+	violet := color.RGBA{91, 40, 189, 255}
+	bright := color.RGBA{225, 181, 255, 255}
 	t := float64(s.now.UnixMilli()%100000) / 1000
+	direction, strength := voice.LoomDirection()
 	for x := 0; x < r.w; x++ {
 		f := float64(x) / float64(max(1, r.w-1))
-		k := 0.35
-		switch phase {
-		case 1:
-			k = 0.15 + 0.65*math.Pow((1+math.Sin(2*math.Pi*(f-t*0.8)))/2, 4)
-		case 2:
-			k = 0.5 + 0.15*math.Sin(t*2*math.Pi/2)
-		case 3:
-			k = 0.55 + 0.45*math.Pow((1+math.Sin(2*math.Pi*(f-t*1.3)))/2, 2)
+		k := loomCueLight(f, t, phase, direction, strength)
+		for y := band.Min.Y; y < band.Max.Y; y++ {
+			depth := float64(y-band.Min.Y+1) / float64(h)
+			c := mix(violet, bright, k*(0.62+0.38*depth))
+			r.dst.SetRGBA(x, y, c)
 		}
-		draw.Draw(r.dst, image.Rect(x, band.Min.Y, x+1, band.Max.Y), image.NewUniform(mix(violet, bright, k)), image.Point{}, draw.Src)
 	}
+}
+
+// A neutral low-intensity base remains visible. Listening uses the estimated
+// speaker side with a soft halo and tight luminous core, not a random sweep.
+func loomCueLight(f, t float64, phase int32, direction, strength float64) float64 {
+	switch phase {
+	case 1:
+		return 0.16 + 0.58*math.Pow((1+math.Sin(2*math.Pi*(f-t*0.8)))/2, 4)
+	case 2:
+		base := 0.19 + 0.05*math.Sin(t*2*math.Pi/2)
+		d := f - max(0.04, min(0.96, direction))
+		return min(1.0, base+strength*(0.40*math.Exp(-d*d/0.022)+0.50*math.Exp(-d*d/0.0025)))
+	case 3:
+		return 0.43 + 0.42*math.Pow((1+math.Sin(2*math.Pi*(f-t*1.1)))/2, 2)
+	}
+	return 0.15
 }

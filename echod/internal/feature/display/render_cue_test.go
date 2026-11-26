@@ -336,7 +336,7 @@ func TestLoomBottomCuePreservesPage(t *testing.T) {
 		r.draw(scene)
 		original := append([]byte(nil), img.Pix...)
 		r.loomBottomCue(scene, phase)
-		h := max(3, r.s(7))
+		h := max(3, r.s(9))
 		for y := 0; y < showHigh-h; y++ {
 			for x := 0; x < showWide; x++ {
 				i := img.PixOffset(x, y)
@@ -351,5 +351,16 @@ func TestLoomBottomCuePreservesPage(t *testing.T) {
 				t.Fatalf("not violet: %v", c)
 			}
 		}
+	}
+}
+
+func TestLoomCueDirection(t *testing.T) {
+	for _, pos := range []float64{0.12, 0.88} {
+		if loomCueLight(pos, 0, 2, pos, 1) <= loomCueLight(1-pos, 0, 2, pos, 1)+0.4 {
+			t.Fatal("directional highlight is not local")
+		}
+	}
+	if loomCueLight(0.1, 0, 2, 0.1, 0) != loomCueLight(0.9, 0, 2, 0.1, 0) {
+		t.Fatal("unknown direction must be neutral")
 	}
 }

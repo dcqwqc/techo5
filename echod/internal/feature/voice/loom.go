@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"os"
 	"strings"
@@ -26,6 +27,8 @@ const loomEnd = "loom-duplex-end"
 // 0 idle, 1 connecting, 2 ready, 3 playing a reply.
 var loomCue atomic.Int32
 var loomReplyAt atomic.Int64
+var loomDirectionAt atomic.Int64
+var loomDirectionBits atomic.Uint64
 
 func LoomCue() int32 {
 	phase := loomCue.Load()
@@ -33,6 +36,17 @@ func LoomCue() int32 {
 		return 3
 	}
 	return phase
+}
+
+// LoomDirection is a local, speech-gated visual estimate. Unknown or stale
+// directions deliberately fade back to a neutral strip.
+func LoomDirection() (float64, float64) {
+	at := loomDirectionAt.Load()
+	age := float64(time.Now().UnixNano()-at) / float64(time.Second)
+	if at == 0 || age < 0 || age >= 0.65 {
+		return 0.5, 0
+	}
+	return math.Float64frombits(loomDirectionBits.Load()), min(1.0, (0.65-age)/0.35)
 }
 
 func loomAudible(pcm []int16) bool {
@@ -145,6 +159,8 @@ func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speake
 	// successful readiness or retain anything from before the wake.
 	frames, unlisten := source.Listen("loom-duplex")
 	defer unlisten()
+	loomDirectionAt.Store(0)
+	loomDirectionBits.Store(math.Float64bits(0.5))
 	queue := make(chan []int16, loomStartupFrames)
 	collected := make(chan struct{})
 	go func() {
@@ -157,6 +173,18 @@ func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speake
 			case frame, ok := <-frames:
 				if !ok || !loomMicrophoneAllowed() {
 					return
+				}
+				// Don't aim the light at the Echo's own loudspeaker.
+				if LoomCue() == 2 && loomAudible(frame) {
+					if pos, ok := source.StereoFacing(); ok {
+						prev, strength := LoomDirection()
+						target := 0.5 + 0.5*pos
+						if strength == 0 {
+							prev = target
+						}
+						loomDirectionBits.Store(math.Float64bits(prev*0.68 + target*0.32))
+						loomDirectionAt.Store(time.Now().UnixNano())
+					}
 				}
 				loomEnqueue(queue, frame)
 			}

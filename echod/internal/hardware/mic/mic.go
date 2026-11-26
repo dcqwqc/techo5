@@ -112,6 +112,9 @@ type Source struct {
 	finder     *Beamformer
 	facing     atomic.Int32
 	wantFacing atomic.Bool
+	// Requested by the Loom visual cue only during an authorized listening turn.
+	wantStereoFacing atomic.Bool
+	stereoFacing     atomic.Int32
 }
 
 // SetMixing chooses how the microphones are combined. It takes effect on the next frame, and reports
@@ -508,6 +511,7 @@ func (s *Source) broadcastSelected(raw []byte, cut bool, external *aspResponse) 
 	s.standout.add(frame, s.leveler.leastNow())
 
 	s.findFacing(mics)
+	s.findStereoFacing(mics)
 
 	// After the echo canceller, so the estimator is not asked to learn the speaker as part of the
 	// room, and before leveling, so the gain is not put back on a floor that has just been removed.
