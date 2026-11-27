@@ -326,6 +326,15 @@ func (v *Voice) Cancel() {
 	}
 }
 
+// CancelLoom cancels only a current listening/connecting Loom turn.
+func (v *Voice) CancelLoom() bool {
+	if cue := LoomCue(); (cue == 1 || cue == 2) && v.turn.Busy() {
+		v.turn.Cancel()
+		return true
+	}
+	return false
+}
+
 // Action is the action button: it gives up on whatever is happening, or starts something if nothing
 // is. Canceling is the more useful half — it is the way out of a turn that is waiting on a pipeline
 // that is not going to answer.

@@ -197,11 +197,14 @@ func newDetect() *Detect {
 	// Sized to reach the reserved indexes, the stop word's, the hang-up word's and the command words'.
 	// The slots between them and Home Assistant's are never loaded, and an unloaded slot is one comparison
 	// a frame.
-	e := New(lastCommandSlot+1, mic.Get())
+	e := New(LoomFarewellSlot+1, mic.Get())
 
 	// The hang-up and command words are judged as a wake word is, their own thresholds standing in for
 	// the slot's.
 	base := func(slot int) float64 {
+		if slot == LoomFarewellSlot {
+			return loomFarewellThreshold
+		}
 		if slot == HangupSlot {
 			return config.Get().Wake.Hangup.ThresholdAt()
 		}
@@ -211,6 +214,9 @@ func newDetect() *Detect {
 		return wakeword.Threshold(slot)
 	}
 	e.Threshold = func(slot int) float64 {
+		if slot == LoomFarewellSlot {
+			return loomFarewellThreshold
+		}
 		// A call still waiting to be dialed has no far end in the speaker, only "Calling Mom.", so the
 		// stop word keeps the slack it has over any announcement.
 		onCall := phone.Get().Busy() && !phone.Get().State().Waiting
@@ -221,6 +227,10 @@ func newDetect() *Detect {
 	// d is made below, once the hooks it chains onto are in place; a detection only arrives after Start.
 	var d *Detect
 	e.OnDetect = func(slot int) {
+		if slot == LoomFarewellSlot {
+			d.loomFarewellHeard()
+			return
+		}
 		c := config.Get()
 		st := phone.Get().State()
 		h := heard{
@@ -416,6 +426,8 @@ func (d *Detect) Run(ctx context.Context) error {
 	// The clip sender runs for as long as the engine does, and is let go of with it.
 	sctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
+	farewellDone := make(chan struct{})
+	safe.Go("Loom farewell slot", func() { defer close(farewellDone); d.followLoomFarewell(sctx) })
 	safe.Go("wake clip sender", func() {
 		defer close(done)
 		d.sender.run(sctx)
@@ -423,6 +435,7 @@ func (d *Detect) Run(ctx context.Context) error {
 	defer func() {
 		cancel()
 		<-done
+		<-farewellDone
 	}()
 	return d.engine.Run(ctx)
 }

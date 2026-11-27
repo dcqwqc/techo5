@@ -87,6 +87,8 @@ func roleOf(n int) string {
 		return "Stop word"
 	case n == HangupSlot:
 		return "Hang-up word"
+	case n == LoomFarewellSlot:
+		return "Loom farewell"
 	}
 	if k := commandKindAt(n); k != nil {
 		return strings.ToUpper(k.what[:1]) + k.what[1:]
