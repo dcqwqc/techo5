@@ -237,23 +237,6 @@ func (r *renderer) loomProtectedFrame(s scene) {
 	if !s.muted && !s.ring.any() && s.call.Phase == phone.Idle && !s.pin.open && !s.updateActive {
 		r.loomBottomCue(s, s.loomPhase)
 	}
-	if s.loomPhase != 0 && !s.ring.any() && s.call.Phase == phone.Idle {
-		r.loomHangupButton()
-	}
-}
-
-func (r *renderer) loomHangupButtonRect() image.Rectangle {
-	return image.Rect(r.w-r.s(180), r.h-r.s(68), r.w-r.s(16), r.h-r.s(16))
-}
-
-func (r *renderer) loomHangupButton() {
-	b := r.loomHangupButtonRect()
-	r.roundRect(b, b.Dy()/2, color.RGBA{0x9b, 0x6a, 0xe6, 0xff})
-	inner := b.Inset(max(1, r.s(2)))
-	r.roundRect(inner, inner.Dy()/2, color.RGBA{0x25, 0x18, 0x36, 0xff})
-	icon := image.Rect(inner.Min.X+r.s(8), inner.Min.Y, inner.Min.X+r.s(42), inner.Max.Y)
-	r.mdiIconIn("phone-hangup", icon, 24, color.RGBA{0xf5, 0xee, 0xff, 0xff})
-	r.text(r.tiny, "Hang up", icon.Max.X+r.s(3), inner.Min.Y+inner.Dy()/2+r.s(7), color.RGBA{0xf5, 0xee, 0xff, 0xff})
 }
 
 func (r *renderer) loomBottomCue(s scene, phase int32) {

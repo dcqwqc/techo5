@@ -843,7 +843,7 @@ func (d *Display) setAuto(on bool, save bool) {
 // applies it. jump skips the smoothing, for a change the user just asked for.
 func loomScreenEnabled(on bool) bool {
 	muted, _ := mute.Get().Muted()
-	return voice.LoomEnabled() && (!muted || voice.LoomCue() != 0) && !coverClosed() && !video.Get().State().Active() && (on || !watched())
+	return voice.LoomEnabled() && !muted && !coverClosed() && !video.Get().State().Active() && (on || !watched())
 }
 
 func (d *Display) relight(jump bool) {
@@ -1133,13 +1133,6 @@ func (d *Display) gesture(g touch.Gesture) {
 	updateVisible := d.updateShown(now)
 	on := d.on
 	d.touchedAt = now
-	if g.Kind == touch.Tap && voice.LoomCue() != 0 && !ringingOrCall && d.r != nil && image.Pt(g.X, g.Y).In(d.r.loomHangupButtonRect()) {
-		d.mu.Unlock()
-		voice.Get().Cancel()
-		d.wake()
-		slog.Info("screen: Loom hang-up button")
-		return
-	}
 	if updateVisible && on && !ringingOrCall {
 		// The dialog is not modal: a tap puts it away and the install carries on. A swipe or a hold
 		// does nothing rather than reaching the page behind it. A screen that is off still falls
@@ -2854,15 +2847,8 @@ func (d *Display) frame() (next time.Duration) {
 	}
 	if !on && loomScreenEnabled(false) {
 		phase := voice.LoomCue()
-		muted, _ := mute.Get().Muted()
 		draw.Draw(d.r.dst, d.r.dst.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
-		if !muted {
-			d.r.loomBottomCue(scene{now: now, loomBar: true}, phase)
-		}
-		if phase != 0 {
-			d.r.useFont()
-			d.r.loomHangupButton()
-		}
+		d.r.loomBottomCue(scene{now: now, loomBar: true}, phase)
 		d.deckDrawn = ""
 		d.r.customAlone = ""
 		d.shotPlain = true
