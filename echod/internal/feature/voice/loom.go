@@ -30,6 +30,11 @@ var loomReplyAt atomic.Int64
 var loomDirectionAt atomic.Int64
 var loomDirectionBits atomic.Uint64
 
+func LoomEnabled() bool {
+	_, err := os.Stat(loomEnabledPath)
+	return err == nil
+}
+
 func LoomCue() int32 {
 	phase := loomCue.Load()
 	if phase == 2 && time.Now().UnixNano()-loomReplyAt.Load() < int64(400*time.Millisecond) {

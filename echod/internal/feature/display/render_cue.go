@@ -50,6 +50,9 @@ func cueOver(s scene) (light, words bool) {
 
 // turnCue draws a cue turn over whatever the frame turned out to be.
 func (r *renderer) turnCue(s scene) {
+	if s.loomBar {
+		return
+	}
 	if phase := voice.LoomCue(); phase != 0 {
 		light, _ := cueOver(s)
 		if light && !s.muted {
@@ -203,12 +206,49 @@ func (r *renderer) captions(s scene, text string, ink color.RGBA) {
 
 // loomBottomCue leaves the existing page and touch targets intact. A thin violet
 // edge light mirrors the original Show interaction without the microphone tab.
+const loomBacklightFloor = 115
+
+func loomBacklight(level int, enabled bool) int {
+	if enabled {
+		return max(level, loomBacklightFloor)
+	}
+	return level
+}
+
+func loomGain(level, physical int) float64 {
+	if physical <= 0 {
+		return 0
+	}
+	return math.Pow(float64(min(level, physical))/float64(physical), 1.0/2.2)
+}
+
+func (r *renderer) loomProtectedFrame(s scene) {
+	physical := loomBacklight(s.loomLevel, true)
+	if physical > s.loomLevel {
+		gain := loomGain(s.loomLevel, physical)
+		var lut [256]uint8
+		for i := range lut {
+			lut[i] = uint8(math.Round(float64(i) * gain))
+		}
+		for i := 0; i+3 < len(r.dst.Pix); i += 4 {
+			r.dst.Pix[i], r.dst.Pix[i+1], r.dst.Pix[i+2] = lut[r.dst.Pix[i]], lut[r.dst.Pix[i+1]], lut[r.dst.Pix[i+2]]
+		}
+	}
+	if !s.muted && !s.ring.any() && s.call.Phase == phone.Idle && !s.pin.open && !s.updateActive {
+		r.loomBottomCue(s, s.loomPhase)
+	}
+}
+
 func (r *renderer) loomBottomCue(s scene, phase int32) {
 	h := max(3, r.s(9))
 	band := image.Rect(0, r.h-h, r.w, r.h)
 	violet := color.RGBA{91, 40, 189, 255}
 	bright := color.RGBA{225, 181, 255, 255}
 	t := float64(s.now.UnixMilli()%100000) / 1000
+	gain := 1.0
+	if s.loomBar {
+		gain = loomGain(loomBacklightFloor, loomBacklight(s.loomLevel, true))
+	}
 	direction, strength := voice.LoomDirection()
 	for x := 0; x < r.w; x++ {
 		f := float64(x) / float64(max(1, r.w-1))
@@ -216,6 +256,7 @@ func (r *renderer) loomBottomCue(s scene, phase int32) {
 		for y := band.Min.Y; y < band.Max.Y; y++ {
 			depth := float64(y-band.Min.Y+1) / float64(h)
 			c := mix(violet, bright, k*(0.62+0.38*depth))
+			c.R, c.G, c.B = uint8(float64(c.R)*gain), uint8(float64(c.G)*gain), uint8(float64(c.B)*gain)
 			r.dst.SetRGBA(x, y, c)
 		}
 	}

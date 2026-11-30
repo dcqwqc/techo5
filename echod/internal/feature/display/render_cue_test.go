@@ -364,3 +364,41 @@ func TestLoomCueDirection(t *testing.T) {
 		t.Fatal("unknown direction must be neutral")
 	}
 }
+
+func TestLoomProtectedDim(t *testing.T) {
+	var reference color.RGBA
+	for _, level := range []int{0, 1, 12, 115, 255} {
+		physical := loomBacklight(level, true)
+		if physical < loomBacklightFloor || physical < level {
+			t.Fatalf("level %d physical %d", level, physical)
+		}
+		if loomBacklight(level, false) != level {
+			t.Fatal("disabled Loom changed brightness")
+		}
+		img := image.NewRGBA(image.Rect(0, 0, 960, 480))
+		r := newRenderer(img)
+		for y := 0; y < 480; y++ {
+			for x := 0; x < 960; x++ {
+				img.SetRGBA(x, y, color.RGBA{200, 200, 200, 255})
+			}
+		}
+		r.loomProtectedFrame(scene{loomBar: true, loomLevel: level, now: time.Unix(0, 0)})
+		bg := img.RGBAAt(10, 10)
+		bar := img.RGBAAt(480, 479)
+		if level == 0 && bg.R != 0 {
+			t.Fatalf("standby background is not black: %v", bg)
+		}
+		if level < loomBacklightFloor && bg.R >= 200 {
+			t.Fatalf("background not dimmed at %d: %v", level, bg)
+		}
+		if bar.B < 120 || bar.B <= bar.R {
+			t.Fatalf("bar not violet at %d: %v", level, bar)
+		}
+		if level == 0 {
+			reference = bar
+		}
+		if level <= loomBacklightFloor && bar != reference {
+			t.Fatalf("bar changed with dimming at %d: %v vs %v", level, bar, reference)
+		}
+	}
+}

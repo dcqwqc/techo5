@@ -22,6 +22,8 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
+	"image/draw"
 	"log/slog"
 	"math"
 	"slices"
@@ -206,6 +208,7 @@ type Display struct {
 	on              bool
 	ceiling         int // percent Home Assistant asked for
 	autoOn          bool
+	loomScreen      bool
 	level           float64 // backlight actually applied, 0..BacklightMax, as a running average
 	settled         bool    // level has reached the target; settle steps it there between readings
 	// lightMu makes each relight one step, from working out the level to writing it.
@@ -838,6 +841,11 @@ func (d *Display) setAuto(on bool, save bool) {
 
 // relight works out the backlight from the ceiling, the room and whether the panel is on, and
 // applies it. jump skips the smoothing, for a change the user just asked for.
+func loomScreenEnabled(on bool) bool {
+	muted, _ := mute.Get().Muted()
+	return voice.LoomEnabled() && !muted && !coverClosed() && !video.Get().State().Active() && (on || !watched())
+}
+
 func (d *Display) relight(jump bool) {
 	if jump {
 		presence.Hush() // a sudden change of the screen's light, not somebody
@@ -881,13 +889,15 @@ func (d *Display) relight(jump bool) {
 		d.settled = false
 	}
 	level := int(math.Round(d.level))
+	enabled := loomScreenEnabled(d.on)
+	d.loomScreen = enabled
 	d.mu.Unlock()
 	// A long press is the way up from the night light (gesture), and on the drawn dashboard what opens
 	// a light's colors; this screen reports no holds otherwise. Every change to the night light comes
 	// through here, and the dashboard's own change (dashScene) sets it too.
 	d.applyHolds()
 
-	if err := screen.SetBacklight(level); err != nil {
+	if err := screen.SetBacklight(loomBacklight(level, enabled)); err != nil {
 		slog.Warn("setting the backlight failed", "err", err)
 	}
 }
@@ -2726,7 +2736,7 @@ func (d *Display) frame() (next time.Duration) {
 			d.tintShown, d.deckDrawn = t, ""
 			d.dev.SetTint(t)
 		}
-		d.dev.SetLift(config.Get().Screen.AdaptiveBacklight && liftOffered())
+		d.dev.SetLift(config.Get().Screen.AdaptiveBacklight && liftOffered() && !loomScreenEnabled(on))
 	}
 	// A closed cover puts the screen out first, so nothing below lights it under the cover only for this
 	// to put it out again, frame after frame (cover.go).
@@ -2750,7 +2760,7 @@ func (d *Display) frame() (next time.Duration) {
 		d.mu.Lock()
 		lit := d.on
 		d.mu.Unlock()
-		if !lit {
+		if !lit && !loomScreenEnabled(false) {
 			d.saverDown()
 			return time.Minute
 		}
@@ -2773,6 +2783,12 @@ func (d *Display) frame() (next time.Duration) {
 		d.mu.Unlock()
 	}
 	d.idleDimTick(now, on, busy, night)
+	d.mu.Lock()
+	loomScreenChanged := d.loomScreen != loomScreenEnabled(on)
+	d.mu.Unlock()
+	if loomScreenChanged {
+		d.relight(true)
+	}
 	if !on || d.firstRunActive() {
 		d.saverDown() // the frames below that draw no screensaver return before it is looked for
 	}
@@ -2829,6 +2845,23 @@ func (d *Display) frame() (next time.Duration) {
 	if playing {
 		return videoRecheck
 	}
+	if !on && loomScreenEnabled(false) {
+		phase := voice.LoomCue()
+		draw.Draw(d.r.dst, d.r.dst.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
+		d.r.loomBottomCue(scene{now: now, loomBar: true}, phase)
+		d.deckDrawn = ""
+		d.r.customAlone = ""
+		d.shotPlain = true
+		unskinned(d.dev, true)
+		if err := d.dev.Present(); err != nil {
+			slog.Warn("presenting Loom standby failed", "err", err)
+		}
+		d.answerShots()
+		if phase != 0 {
+			return cueFrame
+		}
+		return time.Minute
+	}
 	if !on {
 		// Dark panel: nothing to draw, and nothing to redraw until told, or until the night ends.
 		d.answerShots()
@@ -2884,6 +2917,11 @@ func (d *Display) frame() (next time.Duration) {
 	}
 
 	s := scene{now: now, phase: view.Phase, heard: view.Heard, reply: view.Reply, since: at, ring: ring, call: call}
+	d.mu.Lock()
+	s.loomLevel = int(math.Round(d.level))
+	d.mu.Unlock()
+	s.loomBar = loomScreenEnabled(on)
+	s.loomPhase = voice.LoomCue()
 	s.atDoor = call.Phase != phone.Idle && doorbell.Get().AtDoor(now)
 	s.callBar = callBarOn(call)
 	s.snooze = config.Get().Alarms.Snooze()
@@ -3240,6 +3278,13 @@ func (d *Display) frame() (next time.Duration) {
 	if rainbowHere(s) && d.r.rainbow.Busy() {
 		key = "" // the Rainbow light still going out over the deck, or its card going away
 	}
+	if s.loomBar && key != "" {
+		if s.loomPhase != 0 {
+			key = ""
+		} else {
+			key += fmt.Sprintf("|loom:%d", s.loomLevel)
+		}
+	}
 	if key != "" && key == d.deckDrawn {
 		// The deck as it was last drawn, and nothing over it: drawing it again would only cost.
 		d.answerShots()
@@ -3248,6 +3293,9 @@ func (d *Display) frame() (next time.Duration) {
 		d.deckDrawn = key
 	}
 	d.r.draw(s)
+	if s.loomBar && s.loomPhase != 0 {
+		defer func() { next = min(next, cueFrame) }()
+	}
 	if light, _ := cueOver(s); light && cueLit(s.cue) {
 		// The cue's light breathes and runs over whatever page is up; a page that moves faster (a
 		// photo changing, rain falling) keeps its own pace.

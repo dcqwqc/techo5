@@ -43,6 +43,10 @@ var shade = color.RGBA{0x00, 0x00, 0x00, 0x90}
 
 // scene is one frame's worth of facts.
 type scene struct {
+	loomBar   bool
+	loomPhase int32
+	loomLevel int
+
 	streaming bool // the camera is being streamed (feature/camstream)
 	listening bool // the room is being listened to in a browser (feature/babymon)
 
@@ -621,6 +625,9 @@ func (r *renderer) useFont() {
 // draw composes a whole frame. Everything is repainted: the canvas is small and a full paint is
 // simpler than tracking what changed.
 func (r *renderer) draw(s scene) {
+	if s.loomBar && !s.showVideo {
+		defer r.loomProtectedFrame(s)
+	}
 	r.appsDrawn.Store(false)
 	r.useFont()
 	r.marked, r.footAt, r.lcarsDrawn = false, 0, false

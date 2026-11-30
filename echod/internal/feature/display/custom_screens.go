@@ -334,7 +334,7 @@ func customAlonePage(s scene) bool {
 func (r *renderer) keptCustom(s scene) bool {
 	alone := r.customAlone
 	r.customAlone = ""
-	return alone != "" && alone == s.custom.name && customAlonePage(s) && !s.showVideo
+	return !s.loomBar && alone != "" && alone == s.custom.name && customAlonePage(s) && !s.showVideo
 }
 
 // customFrameKey is what a frame of a custom screen shows, or "" when the frame is not just that
