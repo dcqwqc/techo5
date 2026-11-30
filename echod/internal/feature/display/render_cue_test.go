@@ -402,3 +402,21 @@ func TestLoomProtectedDim(t *testing.T) {
 		}
 	}
 }
+
+func TestLoomHangupButton(t *testing.T) {
+	r := newRenderer(image.NewRGBA(image.Rect(0, 0, 960, 480)))
+	b := r.loomHangupButtonRect()
+	if b.Dx() < 112 || b.Dy() < 48 || !b.In(r.dst.Bounds()) {
+		t.Fatalf("invalid hang-up target: %v", b)
+	}
+	r.useFont()
+	inner := b.Inset(max(1, r.s(2)))
+	icon := image.Rect(inner.Min.X+r.s(8), inner.Min.Y, inner.Min.X+r.s(42), inner.Max.Y)
+	if icon.Max.X+r.s(3)+r.width(r.tiny, "Hang up") > inner.Max.X-r.s(6) {
+		t.Fatalf("hang-up label does not fit: button=%v inner=%v icon=%v text=%d", b, inner, icon, r.width(r.tiny, "Hang up"))
+	}
+	r.loomHangupButton()
+	if got := r.dst.RGBAAt(b.Min.X+b.Dx()/2, b.Min.Y+b.Dy()/2); got.R < 20 || got.G < 10 || got.B < 25 {
+		t.Fatalf("hang-up button was not drawn: %v", got)
+	}
+}
