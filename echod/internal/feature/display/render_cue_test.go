@@ -382,7 +382,7 @@ func TestLoomProtectedDim(t *testing.T) {
 				img.SetRGBA(x, y, color.RGBA{200, 200, 200, 255})
 			}
 		}
-		r.loomProtectedFrame(scene{loomBar: true, loomLevel: level, now: time.Unix(0, 0)})
+		r.loomProtectedFrame(scene{loomBar: true, loomPhase: 2, loomLevel: level, now: time.Unix(0, 0)})
 		bg := img.RGBAAt(10, 10)
 		bar := img.RGBAAt(480, 479)
 		if level == 0 && bg.R != 0 {
@@ -399,6 +399,18 @@ func TestLoomProtectedDim(t *testing.T) {
 		}
 		if level <= loomBacklightFloor && bar != reference {
 			t.Fatalf("bar changed with dimming at %d: %v vs %v", level, bar, reference)
+		}
+	}
+}
+
+func TestLoomIdleDoesNotDrawCue(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, showWide, showHigh))
+	r := newRenderer(img)
+	original := append([]byte(nil), img.Pix...)
+	r.loomBottomCue(scene{now: time.Now(), loomBar: true}, 0)
+	for i, v := range original {
+		if img.Pix[i] != v {
+			t.Fatal("idle Loom drew a visible indicator")
 		}
 	}
 }

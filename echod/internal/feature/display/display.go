@@ -843,7 +843,7 @@ func (d *Display) setAuto(on bool, save bool) {
 // applies it. jump skips the smoothing, for a change the user just asked for.
 func loomScreenEnabled(on bool) bool {
 	muted, _ := mute.Get().Muted()
-	return voice.LoomEnabled() && !muted && !coverClosed() && !video.Get().State().Active() && (on || !watched())
+	return voice.LoomEnabled() && voice.LoomCue() != 0 && !muted && !coverClosed() && !video.Get().State().Active() && (on || !watched())
 }
 
 func (d *Display) relight(jump bool) {

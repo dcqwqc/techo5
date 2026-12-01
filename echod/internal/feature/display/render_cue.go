@@ -240,6 +240,9 @@ func (r *renderer) loomProtectedFrame(s scene) {
 }
 
 func (r *renderer) loomBottomCue(s scene, phase int32) {
+	if phase < 1 || phase > 3 {
+		return
+	}
 	h := max(3, r.s(9))
 	band := image.Rect(0, r.h-h, r.w, r.h)
 	violet := color.RGBA{91, 40, 189, 255}
