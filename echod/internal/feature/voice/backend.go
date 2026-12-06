@@ -60,7 +60,7 @@ func (h ha) Name() string             { return "home assistant" }
 // Home Assistant otherwise.
 func (c *conversation) backendFor(slot int) backend {
 	if c.loomSlot(slot) {
-		return &loomBackend{}
+		return &loomBackend{once: slot == LoomOnceSlot}
 	}
 	// A slot chosen for realtime voice is answered by it, whatever the brain: not ready (not set up, or
 	// the day's minutes used), the turn says so rather than going to another assistant unasked.

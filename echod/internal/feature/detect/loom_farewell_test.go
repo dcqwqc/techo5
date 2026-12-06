@@ -8,12 +8,12 @@ import (
 
 func TestLoomFarewellScope(t *testing.T) {
 	active := heard{phase: phone.Idle, turnOpen: true}
-	for _, cue := range []int32{1, 2} {
+	for _, cue := range []int32{1, 2, 3} {
 		if !loomFarewellAllowed(cue, active) {
 			t.Fatalf("cue %d rejected", cue)
 		}
 	}
-	for _, cue := range []int32{0, 3} {
+	for _, cue := range []int32{0} {
 		if loomFarewellAllowed(cue, active) {
 			t.Fatalf("unsafe cue %d accepted", cue)
 		}

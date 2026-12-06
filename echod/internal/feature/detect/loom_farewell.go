@@ -34,7 +34,7 @@ func loomFarewellModel(models []wake.Model, selected []string) (wake.Model, bool
 // The local model is initially conservative during reply playback. The
 // independently verified server recognizer handles overlapping speech.
 func loomFarewellAllowed(cue int32, h heard) bool {
-	return (cue == 1 || cue == 2) && h.turnOpen && h.phase == phone.Idle &&
+	return cue != 0 && h.turnOpen && h.phase == phone.Idle &&
 		!h.talkBack && !h.ringing && !h.takes && !h.waiting
 }
 

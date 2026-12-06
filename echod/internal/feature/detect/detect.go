@@ -205,6 +205,9 @@ func newDetect() *Detect {
 		if slot == LoomFarewellSlot {
 			return loomFarewellThreshold
 		}
+		if slot == voice.LoomOnceSlot {
+			return loomOnceThreshold
+		}
 		if slot == HangupSlot {
 			return config.Get().Wake.Hangup.ThresholdAt()
 		}
@@ -217,16 +220,27 @@ func newDetect() *Detect {
 		if slot == LoomFarewellSlot {
 			return loomFarewellThreshold
 		}
+		if slot == voice.LoomOnceSlot {
+			return loomOnceThreshold
+		}
 		// A call still waiting to be dialed has no far end in the speaker, only "Calling Mom.", so the
 		// stop word keeps the slack it has over any announcement.
 		onCall := phone.Get().Busy() && !phone.Get().State().Waiting
 		slack := slackFor(slot, mic.Get().Canceling(), onCall, ring.IsSounding())
-		return thresholdWithPlayback(slot, base, config.Get().Wake.Stop.Threshold, slack, wakeword.PlayingThreshold)
+		stop := config.Get().Wake.Stop.Threshold
+		if slot == StopSlot && voice.LoomCue() != 0 && !onCall && !ring.IsSounding() {
+			stop = loomStopThreshold(stop)
+		}
+		return thresholdWithPlayback(slot, base, stop, slack, wakeword.PlayingThreshold)
 	}
 
 	// d is made below, once the hooks it chains onto are in place; a detection only arrives after Start.
 	var d *Detect
 	e.OnDetect = func(slot int) {
+		if slot == voice.LoomOnceSlot {
+			d.loomOnceHeard()
+			return
+		}
 		if slot == LoomFarewellSlot {
 			d.loomFarewellHeard()
 			return
@@ -427,6 +441,8 @@ func (d *Detect) Run(ctx context.Context) error {
 	sctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	farewellDone := make(chan struct{})
+	onceDone := make(chan struct{})
+	safe.Go("Loom once slot", func() { defer close(onceDone); d.followLoomOnce(sctx) })
 	safe.Go("Loom farewell slot", func() { defer close(farewellDone); d.followLoomFarewell(sctx) })
 	safe.Go("wake clip sender", func() {
 		defer close(done)
@@ -436,6 +452,7 @@ func (d *Detect) Run(ctx context.Context) error {
 		cancel()
 		<-done
 		<-farewellDone
+		<-onceDone
 	}()
 	return d.engine.Run(ctx)
 }

@@ -1528,6 +1528,9 @@ func (c *conversation) trouble() {
 // spoken phrase, not the model's id. Which pipeline runs is resolved by comparing that phrase against
 // each slot's select, so a turn from slot n has to report slot n's own phrase.
 func (c *conversation) phraseFor(slot int) (string, bool) {
+	if slot == LoomOnceSlot && LoomEnabled() {
+		return "Loom", true
+	}
 	if slot < 0 || slot >= len(c.vs.ActiveWakeWords) {
 		return "", false
 	}
@@ -1654,7 +1657,7 @@ func (c *conversation) startAudio(slot int, followUp, continued bool, history ti
 		defer streams.Done()
 		defer listened()
 		if loom, ok := be.(*loomBackend); ok {
-			if err := loom.run(ctx, c.source, c.sound); err != nil && ctx.Err() == nil {
+			if err := loom.run(ctx, c.source, c.sound, history); err != nil && ctx.Err() == nil {
 				slog.Warn("loom duplex ended", "err", err)
 			}
 			c.postSure(event{kind: evRunEnd, code: loomEnd, text: id})
@@ -1706,6 +1709,9 @@ func (c *conversation) stream(ctx context.Context, be backend, slot int, followU
 // word stage, not to speech-to-text. With or without a sound it reaches back to the score (heard), and
 // the usual 250 ms before it, as far as the microphones' history goes.
 func historyFor(slot int, followUp, confirmed bool, waited, heard time.Duration) time.Duration {
+	if slot == LoomOnceSlot {
+		return min(max(heard, 0), mic.Confirming)
+	}
 	if confirmed {
 		return min(max(heard+mic.History, mic.History+waited), mic.Confirming)
 	}

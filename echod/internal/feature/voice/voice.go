@@ -328,7 +328,7 @@ func (v *Voice) Cancel() {
 
 // CancelLoom cancels only a current listening/connecting Loom turn.
 func (v *Voice) CancelLoom() bool {
-	if cue := LoomCue(); (cue == 1 || cue == 2) && v.turn.Busy() {
+	if cue := LoomCue(); cue != 0 && v.turn.Busy() {
 		v.turn.Cancel()
 		return true
 	}
@@ -383,6 +383,7 @@ func (v *Voice) Interrupt() {
 	// Unlike the normal turn-oriented assistant, Stop must close it
 	// even during silence. Keep a ringing alarm's priority unchanged.
 	if LoomCue() != 0 && v.turn.Busy() && !ring.IsSounding() {
+		slog.Info("local Stop closing Loom", "cue", LoomCue())
 		v.turn.Cancel()
 		return
 	}

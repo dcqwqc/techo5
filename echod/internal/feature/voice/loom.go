@@ -22,6 +22,7 @@ import (
 const loomEnabledPath = "/data/techo5-linux/loom-voice.enabled"
 const loomAddress = "127.0.0.1:38773"
 const loomEnd = "loom-duplex-end"
+const LoomOnceSlot = 2
 
 // LoomCue is the actual duplex transport state, not the turn-oriented HA phase.
 // 0 idle, 1 connecting, 2 ready, 3 playing a reply.
@@ -66,7 +67,7 @@ func loomAudible(pcm []int16) bool {
 // Only explicitly enabled, local wake slots select Loom. Other assistants retain their backend.
 func loomPhrase(phrase string) bool {
 	switch strings.Join(strings.Fields(strings.ToLower(strings.NewReplacer("_", " ", "-", " ").Replace(phrase))), " ") {
-	case "hey loom", "hey jarvis":
+	case "hey loom", "hey jarvis", "loom":
 		return true
 	}
 	return false
@@ -88,7 +89,7 @@ func (c *conversation) loomSlot(slot int) bool {
 
 // The native state machine owns the lifetime; continuous PCM is handled by run
 // rather than the turn-oriented send queue.
-type loomBackend struct{}
+type loomBackend struct{ once bool }
 
 func (*loomBackend) Ready() bool        { return true }
 func (*loomBackend) Start(string) error { return nil }
@@ -111,11 +112,17 @@ func loomWrite(w io.Writer, data []byte) error {
 	return nil
 }
 
-func loomHandshake(conn net.Conn) error {
+func loomHandshake(conn net.Conn) error { return loomHandshakeMode(conn, false) }
+
+func loomHandshakeMode(conn net.Conn, once bool) error {
 	if err := conn.SetDeadline(time.Now().Add(120 * time.Second)); err != nil {
 		return err
 	}
-	if err := loomWrite(conn, []byte("LOOM1\n")); err != nil {
+	hello := "LOOM1\n"
+	if once {
+		hello = "LOOM3\n"
+	}
+	if err := loomWrite(conn, []byte(hello)); err != nil {
 		return err
 	}
 	ready := make([]byte, len("LOOM1 OK\n"))
@@ -153,7 +160,7 @@ func loomEnqueue(queue chan []int16, frame []int16) {
 	}
 }
 
-func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speaker.Driver) error {
+func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speaker.Driver, history time.Duration) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	if !loomMicrophoneAllowed() {
@@ -162,11 +169,17 @@ func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speake
 	// The local wake has already authorized this turn. Retain its first
 	// words in RAM while the browser connects, but never transmit before
 	// successful readiness or retain anything from before the wake.
-	frames, unlisten := source.Listen("loom-duplex")
+	if !b.once {
+		history = 0
+	}
+	frames, pre, unlisten := source.ListenHistory("loom-duplex", min(history, mic.Confirming))
 	defer unlisten()
 	loomDirectionAt.Store(0)
 	loomDirectionBits.Store(math.Float64bits(0.5))
 	queue := make(chan []int16, loomStartupFrames)
+	for i := len(pre) % 320; i+320 <= len(pre); i += 320 {
+		loomEnqueue(queue, pre[i:i+320])
+	}
 	collected := make(chan struct{})
 	go func() {
 		defer close(collected)
@@ -204,7 +217,7 @@ func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speake
 	defer conn.Close()
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
-	if err := loomHandshake(conn); err != nil {
+	if err := loomHandshakeMode(conn, b.once); err != nil {
 		return err
 	}
 	if !loomMicrophoneAllowed() {
@@ -214,7 +227,7 @@ func (b *loomBackend) run(ctx context.Context, source *mic.Source, sound *speake
 	if ctx.Err() != nil || !loomCue.CompareAndSwap(1, 2) {
 		return context.Canceled
 	}
-	slog.Info("loom duplex ready", "startup_frames", len(queue))
+	slog.Info("loom duplex ready", "startup_frames", len(queue), "single_request", b.once)
 	uplinkDone := make(chan struct{})
 	go func() {
 		defer close(uplinkDone)

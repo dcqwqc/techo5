@@ -51,3 +51,27 @@ func TestLoomStopWhileListening(t *testing.T) {
 		t.Fatal("Loom still busy")
 	}
 }
+
+func TestLoomFarewellWhileSpeaking(t *testing.T) {
+	c := thinkingTurn(t)
+	v := &Voice{turn: c}
+	loomCue.Store(2)
+	loomReplyAt.Store(time.Now().UnixNano())
+	defer loomCue.Store(0)
+	defer loomReplyAt.Store(0)
+	if LoomCue() != 3 || !v.CancelLoom() {
+		t.Fatal("farewell must cancel playback")
+	}
+	select {
+	case e := <-c.events:
+		if e.kind != evCancel {
+			t.Fatalf("expected cancel, got %v", e.kind)
+		}
+		c.handle(e)
+	case <-time.After(time.Second):
+		t.Fatal("no cancellation")
+	}
+	if c.Busy() {
+		t.Fatal("Loom still busy")
+	}
+}

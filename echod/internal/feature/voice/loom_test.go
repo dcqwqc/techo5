@@ -7,7 +7,7 @@ import (
 )
 
 func TestLoomPhrase(t *testing.T) {
-	for _, phrase := range []string{"Hey Loom", "HEY JARVIS", " hey  loom ", "hey_jarvis"} {
+	for _, phrase := range []string{"Hey Loom", "HEY JARVIS", " hey  loom ", "hey_jarvis", "Loom"} {
 		if !loomPhrase(phrase) {
 			t.Fatalf("rejected %q", phrase)
 		}
@@ -64,5 +64,22 @@ func TestLoomStartupQueueBounded(t *testing.T) {
 		if v := <-q; v[0] != i {
 			t.Fatalf("got %d want %d", v[0], i)
 		}
+	}
+}
+
+func TestLoomSingleHandshake(t *testing.T) {
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+	go func() {
+		hello := make([]byte, 6)
+		if _, err := io.ReadFull(b, hello); err != nil || string(hello) != "LOOM3\n" {
+			b.Close()
+			return
+		}
+		_, _ = b.Write([]byte("LOOM1 OK\n"))
+	}()
+	if err := loomHandshakeMode(a, true); err != nil {
+		t.Fatal(err)
 	}
 }
