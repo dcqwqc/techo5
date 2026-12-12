@@ -234,13 +234,13 @@ func (r *renderer) loomProtectedFrame(s scene) {
 			r.dst.Pix[i], r.dst.Pix[i+1], r.dst.Pix[i+2] = lut[r.dst.Pix[i]], lut[r.dst.Pix[i+1]], lut[r.dst.Pix[i+2]]
 		}
 	}
-	if !s.muted && !s.ring.any() && s.call.Phase == phone.Idle && !s.pin.open && !s.updateActive {
+	if !s.ring.any() && s.call.Phase == phone.Idle && !s.pin.open && !s.updateActive {
 		r.loomBottomCue(s, s.loomPhase)
 	}
 }
 
 func (r *renderer) loomBottomCue(s scene, phase int32) {
-	if phase < 1 || phase > 3 {
+	if !s.muted && (phase < 1 || phase > 3) {
 		return
 	}
 	h := max(3, r.s(9))
@@ -251,6 +251,13 @@ func (r *renderer) loomBottomCue(s scene, phase int32) {
 	gain := 1.0
 	if s.loomBar {
 		gain = loomGain(loomBacklightFloor, loomBacklight(s.loomLevel, true))
+	}
+	if s.muted {
+		// The hardware privacy latch drives the red physical button. Mirror
+		// its actual state with a steady, non-listening red edge.
+		c := color.RGBA{uint8(224 * gain), uint8(24 * gain), uint8(36 * gain), 255}
+		draw.Draw(r.dst, band, image.NewUniform(c), image.Point{}, draw.Src)
+		return
 	}
 	direction, strength := voice.LoomDirection()
 	for x := 0; x < r.w; x++ {

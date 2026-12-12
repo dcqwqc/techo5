@@ -614,6 +614,7 @@ func build() *Display {
 	d.dimBtn, d.dimSensor = dimButton(d), dimmedSensor()
 	d.lang = langSelect()
 	voice.Changed.Listen(d.changed)
+	mute.Get().Changed.Listen(func(bool) { d.wake() })
 	media.Get().OnVolume.Listen(d.volumeMoved)
 	ambient.Get().Lux.Listen(d.lux)
 	touch.Get().Gestures.Listen(d.gesture)
@@ -843,7 +844,7 @@ func (d *Display) setAuto(on bool, save bool) {
 // applies it. jump skips the smoothing, for a change the user just asked for.
 func loomScreenEnabled(on bool) bool {
 	muted, _ := mute.Get().Muted()
-	return voice.LoomEnabled() && voice.LoomCue() != 0 && !muted && !coverClosed() && !video.Get().State().Active() && (on || !watched())
+	return voice.LoomEnabled() && (voice.LoomCue() != 0 || muted) && !coverClosed() && !video.Get().State().Active() && (on || !watched())
 }
 
 func (d *Display) relight(jump bool) {
@@ -2848,7 +2849,8 @@ func (d *Display) frame() (next time.Duration) {
 	if !on && loomScreenEnabled(false) {
 		phase := voice.LoomCue()
 		draw.Draw(d.r.dst, d.r.dst.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
-		d.r.loomBottomCue(scene{now: now, loomBar: true}, phase)
+		muted, _ := mute.Get().Muted()
+		d.r.loomBottomCue(scene{now: now, loomBar: true, muted: muted}, phase)
 		d.deckDrawn = ""
 		d.r.customAlone = ""
 		d.shotPlain = true
@@ -2857,7 +2859,7 @@ func (d *Display) frame() (next time.Duration) {
 			slog.Warn("presenting Loom standby failed", "err", err)
 		}
 		d.answerShots()
-		if phase != 0 {
+		if phase != 0 && !muted {
 			return cueFrame
 		}
 		return time.Minute
@@ -3279,10 +3281,10 @@ func (d *Display) frame() (next time.Duration) {
 		key = "" // the Rainbow light still going out over the deck, or its card going away
 	}
 	if s.loomBar && key != "" {
-		if s.loomPhase != 0 {
+		if s.loomPhase != 0 && !s.muted {
 			key = ""
 		} else {
-			key += fmt.Sprintf("|loom:%d", s.loomLevel)
+			key += fmt.Sprintf("|loom:%d:%t", s.loomLevel, s.muted)
 		}
 	}
 	if key != "" && key == d.deckDrawn {
@@ -3293,7 +3295,7 @@ func (d *Display) frame() (next time.Duration) {
 		d.deckDrawn = key
 	}
 	d.r.draw(s)
-	if s.loomBar && s.loomPhase != 0 {
+	if s.loomBar && s.loomPhase != 0 && !s.muted {
 		defer func() { next = min(next, cueFrame) }()
 	}
 	if light, _ := cueOver(s); light && cueLit(s.cue) {

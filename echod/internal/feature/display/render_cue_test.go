@@ -414,3 +414,17 @@ func TestLoomIdleDoesNotDrawCue(t *testing.T) {
 		}
 	}
 }
+
+func TestLoomMutedRedCue(t *testing.T) {
+	for _, level := range []int{0, 12, 115, 255} {
+		img := image.NewRGBA(image.Rect(0, 0, showWide, showHigh))
+		r := newRenderer(img)
+		for _, phase := range []int32{0, 1, 2, 3} {
+			r.loomProtectedFrame(scene{loomBar: true, muted: true, loomPhase: phase, loomLevel: level, now: time.Unix(0, 0)})
+			c := img.RGBAAt(showWide/2, showHigh-1)
+			if c.R < 100 || c.R <= 4*c.G || c.R <= 4*c.B || c.A != 255 {
+				t.Fatalf("muted bar not red at level %d phase %d: %v", level, phase, c)
+			}
+		}
+	}
+}
