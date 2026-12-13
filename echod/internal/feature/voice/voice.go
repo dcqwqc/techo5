@@ -269,6 +269,9 @@ func (v *Voice) WokeAt(slot int, at time.Time) { v.open(slot, true, at) }
 // (wakecall.go). A device that could not answer must not claim a wake word over the others
 // (feature/nearest).
 func (v *Voice) CanAnswer(slot int) bool {
+	if LoomVideoQuiet() {
+		return false
+	}
 	if micTaken() {
 		return false
 	}
@@ -288,6 +291,9 @@ func (v *Voice) CanAnswer(slot int) bool {
 }
 
 func (v *Voice) open(slot int, woke bool, at time.Time) {
+	if woke && LoomVideoQuiet() {
+		return
+	}
 	if micTaken() {
 		slog.Info("wake word ignored: the microphones are taken", "by", heldBy())
 		return

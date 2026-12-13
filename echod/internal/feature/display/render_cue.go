@@ -240,7 +240,7 @@ func (r *renderer) loomProtectedFrame(s scene) {
 }
 
 func (r *renderer) loomBottomCue(s scene, phase int32) {
-	if !s.muted && (phase < 1 || phase > 3) {
+	if !s.muted && !s.loomQuiet && (phase < 1 || phase > 3) {
 		return
 	}
 	h := max(3, r.s(9))
@@ -252,7 +252,7 @@ func (r *renderer) loomBottomCue(s scene, phase int32) {
 	if s.loomBar {
 		gain = loomGain(loomBacklightFloor, loomBacklight(s.loomLevel, true))
 	}
-	if s.muted {
+	if s.muted || s.loomQuiet {
 		// The hardware privacy latch drives the red physical button. Mirror
 		// its actual state with a steady, non-listening red edge.
 		c := color.RGBA{uint8(224 * gain), uint8(24 * gain), uint8(36 * gain), 255}

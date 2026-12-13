@@ -428,3 +428,13 @@ func TestLoomMutedRedCue(t *testing.T) {
 		}
 	}
 }
+
+func TestLoomVideoQuietRedWithoutPhysicalMute(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, showWide, showHigh))
+	r := newRenderer(img)
+	r.loomProtectedFrame(scene{loomBar: true, loomQuiet: true, loomLevel: 115, now: time.Unix(0, 0)})
+	c := img.RGBAAt(showWide/2, showHigh-1)
+	if c.R < 100 || c.R <= 4*c.G || c.R <= 4*c.B {
+		t.Fatal(c)
+	}
+}

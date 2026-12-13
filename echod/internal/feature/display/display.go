@@ -844,7 +844,7 @@ func (d *Display) setAuto(on bool, save bool) {
 // applies it. jump skips the smoothing, for a change the user just asked for.
 func loomScreenEnabled(on bool) bool {
 	muted, _ := mute.Get().Muted()
-	return voice.LoomEnabled() && (voice.LoomCue() != 0 || muted) && !coverClosed() && !video.Get().State().Active() && (on || !watched())
+	return voice.LoomEnabled() && (voice.LoomCue() != 0 || muted || voice.LoomVideoQuiet()) && !coverClosed() && !video.Get().State().Active() && (on || !watched())
 }
 
 func (d *Display) relight(jump bool) {
@@ -2640,6 +2640,23 @@ func (d *Display) Close() error {
 func (d *Display) Run(ctx context.Context) error {
 	go d.settle(ctx)
 	go d.watchCalendarLists(ctx)
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		last := voice.LoomVideoQuiet()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				next := voice.LoomVideoQuiet()
+				if next != last {
+					last = next
+					d.wake()
+				}
+			}
+		}
+	}()
 	defer func() {
 		if d.boost.on {
 			d.boost.set(false)
@@ -2850,7 +2867,7 @@ func (d *Display) frame() (next time.Duration) {
 		phase := voice.LoomCue()
 		draw.Draw(d.r.dst, d.r.dst.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
 		muted, _ := mute.Get().Muted()
-		d.r.loomBottomCue(scene{now: now, loomBar: true, muted: muted}, phase)
+		d.r.loomBottomCue(scene{now: now, loomBar: true, muted: muted, loomQuiet: voice.LoomVideoQuiet()}, phase)
 		d.deckDrawn = ""
 		d.r.customAlone = ""
 		d.shotPlain = true
@@ -2859,7 +2876,7 @@ func (d *Display) frame() (next time.Duration) {
 			slog.Warn("presenting Loom standby failed", "err", err)
 		}
 		d.answerShots()
-		if phase != 0 && !muted {
+		if phase != 0 && !muted && !voice.LoomVideoQuiet() {
 			return cueFrame
 		}
 		return time.Minute
@@ -2924,6 +2941,7 @@ func (d *Display) frame() (next time.Duration) {
 	d.mu.Unlock()
 	s.loomBar = loomScreenEnabled(on)
 	s.loomPhase = voice.LoomCue()
+	s.loomQuiet = voice.LoomVideoQuiet()
 	s.atDoor = call.Phase != phone.Idle && doorbell.Get().AtDoor(now)
 	s.callBar = callBarOn(call)
 	s.snooze = config.Get().Alarms.Snooze()
@@ -3281,10 +3299,10 @@ func (d *Display) frame() (next time.Duration) {
 		key = "" // the Rainbow light still going out over the deck, or its card going away
 	}
 	if s.loomBar && key != "" {
-		if s.loomPhase != 0 && !s.muted {
+		if s.loomPhase != 0 && !s.muted && !s.loomQuiet {
 			key = ""
 		} else {
-			key += fmt.Sprintf("|loom:%d:%t", s.loomLevel, s.muted)
+			key += fmt.Sprintf("|loom:%d:%t:%t", s.loomLevel, s.muted, s.loomQuiet)
 		}
 	}
 	if key != "" && key == d.deckDrawn {
@@ -3295,7 +3313,7 @@ func (d *Display) frame() (next time.Duration) {
 		d.deckDrawn = key
 	}
 	d.r.draw(s)
-	if s.loomBar && s.loomPhase != 0 && !s.muted {
+	if s.loomBar && s.loomPhase != 0 && !s.muted && !s.loomQuiet {
 		defer func() { next = min(next, cueFrame) }()
 	}
 	if light, _ := cueOver(s); light && cueLit(s.cue) {

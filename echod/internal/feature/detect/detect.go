@@ -237,6 +237,9 @@ func newDetect() *Detect {
 	// d is made below, once the hooks it chains onto are in place; a detection only arrives after Start.
 	var d *Detect
 	e.OnDetect = func(slot int) {
+		if videoWakeBlocked(voice.LoomVideoQuiet(), slot) {
+			return
+		}
 		if slot == voice.LoomOnceSlot {
 			d.loomOnceHeard()
 			return
@@ -315,6 +318,9 @@ func newDetect() *Detect {
 		return on.ConfirmAt()
 	}
 	e.OnCandidate = func(slot int, peak float64) {
+		if videoWakeBlocked(voice.LoomVideoQuiet(), slot) {
+			return
+		}
 		if phone.Get().Busy() || talkback.Get().Busy() || voice.Get().HomeAssistantHears(slot) {
 			return
 		}
@@ -640,4 +646,9 @@ func (d *Detect) scored(slot int, peak float64) {
 	if isCommandSlot(slot) {
 		d.commandScored(slot, peak)
 	}
+}
+
+// The ordinary assistant wake slots are suppressed, never the alarm stop slot.
+func videoWakeBlocked(quiet bool, slot int) bool {
+	return quiet && slot >= 0 && slot <= voice.LoomOnceSlot
 }

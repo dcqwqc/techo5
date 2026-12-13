@@ -343,7 +343,7 @@ func (c *conversation) heardOnHA() {
 
 	// A call or a talk through a camera began after the run did: whatever was heard was not somebody
 	// in the room asking.
-	if c.micBusy() {
+	if c.micBusy() || LoomVideoQuiet() {
 		slog.Info("home assistant heard the wake word with the microphones cut or busy, ignored")
 		c.closeRun()
 		return
@@ -638,6 +638,9 @@ func (c *conversation) watchAudio(ctx context.Context, pre []int16, frames <-cha
 
 // Candidate is a wake the device's own engine was not sure of, to be asked about when confirming is on.
 func (v *Voice) Candidate(slot int, peak float64) {
+	if LoomVideoQuiet() {
+		return
+	}
 	if micTaken() {
 		return
 	}

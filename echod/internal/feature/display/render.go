@@ -44,6 +44,7 @@ var shade = color.RGBA{0x00, 0x00, 0x00, 0x90}
 // scene is one frame's worth of facts.
 type scene struct {
 	loomBar   bool
+	loomQuiet bool
 	loomPhase int32
 	loomLevel int
 

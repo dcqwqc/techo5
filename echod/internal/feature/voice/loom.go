@@ -36,6 +36,20 @@ func LoomEnabled() bool {
 	return err == nil
 }
 
+// LoomVideoQuiet is a short-lived playback lease, not a microphone cut.
+// It expires on its own if the projector bridge or network fails.
+func LoomVideoQuiet() bool {
+	if !LoomEnabled() {
+		return false
+	}
+	info, err := os.Stat("/run/loom-video-quiet")
+	return err == nil && videoQuietAge(time.Since(info.ModTime()))
+}
+
+func videoQuietAge(age time.Duration) bool {
+	return age >= 0 && age < 15*time.Second
+}
+
 func LoomCue() int32 {
 	phase := loomCue.Load()
 	if phase == 2 && time.Now().UnixNano()-loomReplyAt.Load() < int64(400*time.Millisecond) {

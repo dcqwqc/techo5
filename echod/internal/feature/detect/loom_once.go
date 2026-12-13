@@ -32,7 +32,7 @@ func loomOnceModel(models []wake.Model) (wake.Model, bool) {
 }
 
 func loomOnceAllowed() bool {
-	if !voice.LoomEnabled() || voice.LoomCue() != 0 || voice.Get().Busy() ||
+	if !voice.LoomEnabled() || voice.LoomVideoQuiet() || voice.LoomCue() != 0 || voice.Get().Busy() ||
 		phone.Get().Busy() || talkback.Get().Busy() || takes.Get().Holding() || ring.IsSounding() {
 		return false
 	}

@@ -943,6 +943,9 @@ func (c *conversation) muted() (bool, error) { return mute.Get().Muted() }
 
 // start opens a turn on the pipeline paired with a slot, and reports whether it did.
 func (c *conversation) start(n nextTurn) (started bool) {
+	if n.woke && LoomVideoQuiet() {
+		return false
+	}
 	slot := n.slot
 
 	// A realtime follow-up keeps the last turn's session open (#487). If the turn cannot open after all -
